@@ -178,12 +178,11 @@ export function formPick(state: FormBodyState, form: FormInfo): FormBodyState {
       error: "",
     }
   }
-  const next = {
+  return {
     ...state,
     answers: { ...state.answers, [field.key]: row.value },
     error: "",
   }
-  return formSetField(next, form, formSingle(form) ? state.field : state.field + 1)
 }
 
 export function formCommitInput(state: FormBodyState, form: FormInfo, text: string): FormBodyState {

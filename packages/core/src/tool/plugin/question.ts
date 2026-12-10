@@ -17,7 +17,7 @@ export const description = `Use this tool when you need to ask the user question
 
 Usage notes:
 - A "Type your own answer" option is added automatically; don't include a separate option for free form answers
-- Set \`multiple: true\` to allow selecting more than one option
+- Questions with options allow selecting several options by default; set \`multiple: false\` only when the choices are mutually exclusive
 - If you recommend a specific option, make that the first option in the list and add "(Recommended)" at the end of the label`
 
 export const Input = Schema.Struct({
@@ -117,11 +117,12 @@ export const Plugin = {
 }
 
 function toField(question: Question.Prompt, index: number): Form.Field {
+  const multiple = question.options.length > 0 && question.multiple !== false
   return {
     key: `q${index}`,
     title: question.header,
     description: question.question,
-    type: question.multiple === true ? "multiselect" : "string",
+    type: multiple ? "multiselect" : "string",
     options: question.options.map((option) => ({
       value: option.label,
       label: option.label,

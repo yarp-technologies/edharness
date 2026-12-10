@@ -102,7 +102,7 @@ export function RunFormBody(props: {
     if (confirm()) return "submit"
     if (textual() || state().editing) return "save"
     const field = externalField()
-    if (!field) return "choose"
+    if (!field) return "submit"
     if (state().answers[field.key] === true) return formSingle(props.request) ? "submit" : "next"
     return state().externalReady[field.key] ? (size().width < 24 ? "done" : "acknowledge") : "open URL"
   })
@@ -144,6 +144,12 @@ export function RunFormBody(props: {
   const submit = (next = state()) => {
     const invalid = formValidate(props.request, next)
     if (invalid) {
+      const index = props.request.fields.findIndex((field) =>
+        field.type === "external"
+          ? next.answers[field.key] !== true
+          : formValidateValue(field, next.answers[field.key]) !== undefined,
+      )
+      if (index !== -1) setState(formSetField(next, props.request, index))
       setState((previous) => formSetError(previous, invalid))
       return
     }
@@ -184,10 +190,30 @@ export function RunFormBody(props: {
       revealChoice()
       return
     }
-    const next = formPick(base, props.request)
-    setState(next)
-    if (next.editing || multiple()) return
-    if (formSingle(props.request)) submit(next)
+    setState(formPick(base, props.request))
+  }
+
+  const submitForm = () => {
+    const field = current()
+    const rows = field ? formRows(field) : []
+    if (field && custom() && state().selected === rows.length) {
+      if (state().custom[field.key]?.trim()) {
+        submit()
+        return
+      }
+      setState((previous) => formPick(previous, props.request))
+      return
+    }
+    if (
+      field &&
+      field.type !== "external" &&
+      field.type !== "multiselect" &&
+      !formTextual(field) &&
+      state().selected < rows.length &&
+      state().answers[field.key] === undefined
+    )
+      setState((previous) => formPick(formSetSelected(previous, state().selected), props.request))
+    submit()
   }
 
   const moveField = (direction: -1 | 1) => {
@@ -295,8 +321,13 @@ export function RunFormBody(props: {
       event.preventDefault()
       return
     }
-    if (event.name === "return") {
+    if (event.name === "space") {
       choose()
+      event.preventDefault()
+      return
+    }
+    if (event.name === "return") {
+      submitForm()
       event.preventDefault()
     }
   })
@@ -607,8 +638,8 @@ export function RunFormBody(props: {
                       : externalField()
                         ? `enter ${action()}   esc dismiss`
                         : props.mono
-                          ? "up/down select   enter choose   tab next   esc dismiss"
-                          : "↑↓ select   enter choose   tab next   esc dismiss"}
+                          ? `up/down select   space ${multiple() ? "toggle" : "choose"}   enter submit   tab next   esc dismiss`
+                          : `↑↓ select   space ${multiple() ? "toggle" : "choose"}   enter submit   tab next   esc dismiss`}
             </text>
             <Show when={state().error}>
               <text fg={props.theme.error} wrapMode="none" truncate flexShrink={1}>
@@ -636,8 +667,10 @@ export function RunFormBody(props: {
           </Show>
           <Show when={!state().submitting && size().height >= 10}>
             <text fg={props.theme.muted} wrapMode="word" maxWidth="100%" flexShrink={0}>
-              {size().width >= 56 && rows().length > 0 && !state().editing ? "up/down select  tab next  " : ""}pgup/pgdn
-              scroll
+              {size().width >= 56 && rows().length > 0 && !state().editing
+                ? `up/down select  space ${multiple() ? "toggle" : "choose"}  tab next  `
+                : ""}
+              pgup/pgdn scroll
             </text>
           </Show>
         </box>

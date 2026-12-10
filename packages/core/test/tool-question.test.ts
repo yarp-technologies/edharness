@@ -142,6 +142,7 @@ describe("QuestionTool", () => {
           question: "What should happen?",
           header: "Action",
           options: [{ label: "Build", description: "Build it" }],
+          multiple: false,
         },
         {
           question: "Which environment?",
@@ -154,6 +155,11 @@ describe("QuestionTool", () => {
           header: "Optional",
           options: [],
         },
+        {
+          question: "Which topics?",
+          header: "Topics",
+          options: [{ label: "Trees", description: "Trees" }],
+        },
       ]
 
       expect((yield* toolDefinitions(registry)).map((definition) => definition.name)).toEqual(["question", "execute"])
@@ -165,14 +171,14 @@ describe("QuestionTool", () => {
         }),
       ).toEqual({
         status: "completed",
-        output: { answers: [["Build"], ["Dev"], []] },
+        output: { answers: [["Build"], ["Dev"], [], []] },
         content: [
           {
             type: "text",
-            text: 'User has answered your questions: "What should happen?"="Build", "Which environment?"="Dev", "Anything else?"="Unanswered". You can now continue with the user\'s answers in mind.',
+            text: 'User has answered your questions: "What should happen?"="Build", "Which environment?"="Dev", "Anything else?"="Unanswered", "Which topics?"="Unanswered". You can now continue with the user\'s answers in mind.',
           },
         ],
-        metadata: { answers: [["Build"], ["Dev"], []] },
+        metadata: { answers: [["Build"], ["Dev"], [], []] },
       })
       expect(assertions).toMatchObject([{ sessionID, action: "question", resources: ["*"] }])
       expect(capturedInput()).toEqual({
@@ -204,6 +210,14 @@ describe("QuestionTool", () => {
             custom: true,
             type: "string",
           },
+          {
+            key: "q3",
+            title: "Topics",
+            description: "Which topics?",
+            options: [{ value: "Trees", label: "Trees", description: "Trees" }],
+            custom: true,
+            type: "multiselect",
+          },
         ],
       })
     }),
@@ -232,7 +246,7 @@ describe("QuestionTool", () => {
             description: "Continue?",
             options: [{ value: "Yes", label: "Yes", description: "Continue" }],
             custom: true,
-            type: "string",
+            type: "multiselect",
           },
         ],
       })

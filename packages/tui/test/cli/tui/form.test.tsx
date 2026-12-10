@@ -219,7 +219,7 @@ test("includes external acknowledgements in progress", async () => {
   }
 })
 
-test("shows a compact confirmation summary", async () => {
+test("submits a single multiselect question without a confirmation step", async () => {
   await using tmp = await tmpdir()
   const prompt = await mountForm(tmp.path, 80, [
     {
@@ -416,7 +416,7 @@ test("up leaves a custom editor only from its first visual line", async () => {
 
     prompt.app.mockInput.pressArrow("up")
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor === null)
-    prompt.app.mockInput.pressEnter()
+    prompt.app.mockInput.pressKey(" ")
     await prompt.app.waitForFrame((frame) => frame.includes("[✓] Staging"))
   } finally {
     prompt.app.renderer.destroy()
@@ -500,13 +500,15 @@ test("defers multiselect validation until submission", async () => {
     },
   ])
   try {
-    prompt.app.mockInput.pressEnter()
-    prompt.app.mockInput.pressEnter()
+    prompt.app.mockInput.pressKey(" ")
+    await prompt.app.waitForFrame((frame) => frame.includes("[✓] Staging"))
+    expect(prompt.app.captureCharFrame()).not.toContain("Select at least")
+    prompt.app.mockInput.pressKey(" ")
+    await prompt.app.waitForFrame((frame) => frame.includes("[ ] Staging"))
     prompt.app.mockInput.pressArrow("right")
     await prompt.app.waitForFrame((frame) => frame.includes("[ ] Now"))
     expect(prompt.app.captureCharFrame()).not.toContain("Select at least")
 
-    prompt.app.mockInput.pressArrow("right")
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitForFrame((frame) => frame.includes("Select at least"))
     expect(prompt.replies).toEqual([])
@@ -532,10 +534,6 @@ test("submits an optional empty multiselect as an omitted answer", async () => {
     },
   ])
   try {
-    prompt.app.mockInput.pressEnter()
-    prompt.app.mockInput.pressEnter()
-    prompt.app.mockInput.pressArrow("right")
-    prompt.app.mockInput.pressArrow("right")
     prompt.app.mockInput.pressEnter()
 
     await prompt.app.waitFor(() => prompt.replies.length === 1)
@@ -588,6 +586,33 @@ test("committing a custom multiselect answer keeps one editable custom row", asy
     expect(frame).not.toContain("Type your own answer")
     expect(frame).not.toContain("3.")
     expect(prompt.replies).toEqual([])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("enter submits after a custom multiselect answer is committed", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [
+    {
+      key: "targets",
+      type: "multiselect",
+      options: [{ value: "staging", label: "Staging" }],
+      custom: true,
+    },
+  ])
+  try {
+    prompt.app.mockInput.pressArrow("down")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor !== null)
+    await prompt.app.mockInput.typeText("production")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor === null)
+    await prompt.app.waitForFrame((frame) => frame.includes("[✓] production"))
+
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { targets: ["production"] } }])
   } finally {
     prompt.app.renderer.destroy()
   }
@@ -714,7 +739,7 @@ test("space activates the custom multiselect option", async () => {
   }
 })
 
-test("space does not select a single-choice option", async () => {
+test("space selects a single-choice option without submitting", async () => {
   await using tmp = await tmpdir()
   const prompt = await mountForm(tmp.path, 80, [
     {
@@ -725,7 +750,82 @@ test("space does not select a single-choice option", async () => {
   ])
   try {
     prompt.app.mockInput.pressKey(" ")
-    expect(prompt.app.captureCharFrame()).not.toContain("Staging ✓")
+    await prompt.app.waitForFrame((frame) => frame.includes("Staging ✓"))
+    expect(prompt.replies).toEqual([])
+
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { target: "staging" } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("enter submits several marked options of a multiselect question", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [
+    {
+      key: "targets",
+      type: "multiselect",
+      options: [
+        { value: "staging", label: "Staging" },
+        { value: "production", label: "Production" },
+      ],
+    },
+  ])
+  try {
+    prompt.app.mockInput.pressKey(" ")
+    await prompt.app.waitForFrame((frame) => frame.includes("[✓] Staging"))
+    prompt.app.mockInput.pressArrow("down")
+    prompt.app.mockInput.pressKey(" ")
+    await prompt.app.waitForFrame((frame) => frame.includes("[✓] Production"))
+    expect(prompt.replies).toEqual([])
+
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { targets: ["staging", "production"] } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("enter sends the highlighted choice of a single-choice question", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [
+    {
+      key: "target",
+      type: "string",
+      options: [
+        { value: "staging", label: "Staging" },
+        { value: "production", label: "Production" },
+      ],
+    },
+  ])
+  try {
+    prompt.app.mockInput.pressArrow("down")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { target: "production" } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("enter submits from any field and jumps to the first unanswered requirement", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [
+    {
+      key: "target",
+      type: "string",
+      options: [{ value: "staging", label: "Staging" }],
+      default: "staging",
+    },
+    { key: "notes", type: "string", title: "Notes", required: true },
+  ])
+  try {
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => frame.includes("Answer required"))
+    expect(prompt.app.captureCharFrame()).toContain("Notes")
     expect(prompt.replies).toEqual([])
   } finally {
     prompt.app.renderer.destroy()

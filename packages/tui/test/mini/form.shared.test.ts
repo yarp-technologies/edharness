@@ -63,4 +63,16 @@ describe("Mini form state", () => {
       ),
     ).toContain("Conditional")
   })
+
+  test("records a chosen option without advancing or submitting", () => {
+    const form = request([
+      { key: "speed", type: "string", options: [{ value: "fast", label: "Fast" }] },
+      { key: "notes", type: "string", required: true },
+    ])
+    const state = formPick(createFormBodyState(form), form)
+
+    expect(state.answers.speed).toBe("fast")
+    expect(state.field).toBe(0)
+    expect(formReply(form, state)).toBeUndefined()
+  })
 })

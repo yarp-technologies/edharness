@@ -100,7 +100,9 @@ test("roomy question forms retain the established spacing and inline description
       )!
       expect({ text, x: node.x, y: node.y }).toEqual({ text, x, y })
     }
-    expect(app.captureCharFrame().split("\n")[18]).toContain("↑↓ select   enter choose   tab next   esc dismiss")
+    expect(app.captureCharFrame().split("\n")[18]).toContain(
+      "↑↓ select   space choose   enter submit   tab next   esc dismiss",
+    )
   } finally {
     app.renderer.destroy()
   }
@@ -162,7 +164,7 @@ test.each([16, 24, 40])(
   },
 )
 
-test("advancing fields reveals the new choice without a second Enter", async () => {
+test("tab advances fields and Enter submits the highlighted choice", async () => {
   const app = await renderForm(
     {
       ...form,
@@ -185,13 +187,13 @@ test("advancing fields reveals the new choice without a second Enter", async () 
   )
   try {
     await settle(app)
-    app.mockInput.pressEnter()
+    app.mockInput.pressTab()
     await settle(app)
     expect(app.captureCharFrame()).toContain("B0")
     expect(app.replies).toEqual([])
     app.mockInput.pressEnter()
     await settle(app)
-    expect(app.captureCharFrame()).toContain("Review")
+    expect(app.replies[0]?.answer).toEqual({ target: "b0" })
   } finally {
     app.renderer.destroy()
   }
@@ -561,7 +563,7 @@ test("scrolling a choice offscreen reveals it before submission and survives res
     app.mockInput.pressKey("\x1b[6~")
     await settle(app)
     expect(app.captureCharFrame()).not.toMatch(/^1\. Target 1(?: |$)/m)
-    app.mockInput.pressEnter()
+    app.mockInput.pressKey(" ")
     await settle(app)
     expect(app.replies).toEqual([])
     expect(app.captureCharFrame()).toMatch(/^1\. Target 1(?: |$)/m)

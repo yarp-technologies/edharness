@@ -113,7 +113,11 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     if (list.length !== 1) return false
     const field = list[0]
     if (field.type === "external") return false
-    return field.type === "boolean" || (field.type === "string" && field.options !== undefined)
+    return (
+      field.type === "boolean" ||
+      field.type === "multiselect" ||
+      (field.type === "string" && field.options !== undefined)
+    )
   })
   const tabs = createMemo(() => (single() ? 1 : fields().length + 1))
   const tabbed = createMemo(() => {
@@ -199,13 +203,10 @@ export function FormPrompt(props: { form: FormWithLocation }) {
       if (store.answers[external.key] === true) return "continue"
       return store.externalReady[external.key] ? "I finished" : "open link"
     }
-    if (multi()) {
-      if (other() && store.editing) return "done"
-      if (other() && !input()) return "edit"
-      return "toggle"
-    }
+    if (multi() && other() && store.editing) return "done"
+    if (multi() && other() && !input()) return "edit"
     if (single()) return "submit"
-    return "confirm"
+    return "submit"
   })
 
   onCleanup(() => {
@@ -276,21 +277,17 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     reply({ [field.key]: value })
   }
 
-  function pick(value: FormValue, customValue?: string) {
+  function choose(value: FormValue, customValue?: string) {
     const current = answerField()
-    if (!current) return
+    if (!current) return false
     const invalid = formValidateValue(current, value)
     if (invalid) {
       setStore("error", invalid)
-      return
+      return false
     }
     answer(current.key, value)
     if (customValue !== undefined) setStore("custom", current.key, customValue)
-    if (single()) {
-      replySingle(current, value)
-      return
-    }
-    selectTab(store.tab + 1)
+    return true
   }
 
   function toggle(value: string) {
@@ -339,7 +336,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
       toggle(String(row.value))
       return
     }
-    pick(row.value)
+    choose(row.value)
   }
 
   function pasteCustom(value: string) {
@@ -510,6 +507,31 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     selectTab(store.tab + 1)
   }
 
+  function focusField(target: FormField) {
+    const index = fields().indexOf(target)
+    if (index === -1) return
+    setStore("tab", index)
+    setStore("selected", isFormAnswerField(target) ? formSelected(target, store.answers[target.key]) : 0)
+    setStore("editing", false)
+  }
+
+  function submitFromOptions() {
+    const current = answerField()
+    if (!current || confirm()) {
+      submit()
+      return
+    }
+    if (other() && !input()) {
+      setStore("editing", true)
+      return
+    }
+    if (!multi() && store.answers[current.key] === undefined) {
+      const row = rows()[store.selected]
+      if (row && !choose(row.value)) return
+    }
+    submit()
+  }
+
   function submit() {
     const unacknowledged = fields().find((field) => field.type === "external" && store.answers[field.key] !== true)
     if (unacknowledged) {
@@ -520,6 +542,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
       .filter(isFormAnswerField)
       .find((field) => formValidateValue(field, store.answers[field.key]))
     if (invalid) {
+      focusField(invalid)
       setStore("error", formValidateValue(invalid, store.answers[invalid.key]) ?? "Invalid answer")
       return
     }
@@ -749,10 +772,13 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                   group: "Form",
                   run: () => setStore("selected", (store.selected + 1) % total),
                 },
-                { bind: "return", title: "Select answer", group: "Form", run: () => selectOption() },
-                ...(multi()
-                  ? [{ bind: "space", title: "Toggle answer", group: "Form", run: () => selectOption() }]
-                  : []),
+                { bind: "return", title: "Submit answers", group: "Form", run: submitFromOptions },
+                {
+                  bind: "space",
+                  title: multi() ? "Toggle answer" : "Select answer",
+                  group: "Form",
+                  run: () => selectOption(),
+                },
                 {
                   bind: "escape",
                   title: "Dismiss form",
@@ -1142,6 +1168,11 @@ export function FormPrompt(props: { form: FormWithLocation }) {
               {"↑↓"} <span style={{ fg: theme.text.muted }}>select</span>
             </text>
           </Show>
+          <Show when={!confirm() && !textual() && !externalField() && !store.editing}>
+            <text fg={theme.text.base}>
+              space <span style={{ fg: theme.text.muted }}>{multi() ? "toggle" : "choose"}</span>
+            </text>
+          </Show>
           <Show when={confirm() && reviewContentHeight() > reviewMaxHeight()}>
             <text fg={theme.text.base}>
               {"↑↓"} <span style={{ fg: theme.text.muted }}>scroll</span>
@@ -1151,8 +1182,9 @@ export function FormPrompt(props: { form: FormWithLocation }) {
             fg={theme.text.base}
             onMouseUp={() => {
               if (renderer.getSelection()?.getSelectedText()) return
-              if (confirm()) submit()
               if (externalField()) acknowledgeExternal()
+              else if (confirm()) submit()
+              else submitFromOptions()
             }}
           >
             enter <span style={{ fg: theme.text.muted }}>{actionLabel()}</span>
